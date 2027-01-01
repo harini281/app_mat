@@ -1,0 +1,2 @@
+"use client";
+export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) { return <main id="main" className="grid min-h-svh place-items-center p-6 text-center"><div><h1 className="title text-burgundy">This page did not load</h1><p className="mx-auto mt-3 max-w-md text-muted">Your information is safe. Try again, and if it keeps happening, tell us the reference{error.digest ? ` ${error.digest}` : ""}.</p><button type="button" className="btn btn-primary mt-6" onClick={reset}>Try again</button></div></main>; }

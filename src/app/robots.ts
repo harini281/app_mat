@@ -1,0 +1,4 @@
+import type { MetadataRoute } from "next";
+import { env } from "@/lib/env";
+export const dynamic = "force-dynamic";
+export default function robots(): MetadataRoute.Robots { return { rules: { userAgent: "*", allow: "/", disallow: ["/dashboard", "/admin", "/onboarding", "/verify", "/api", "/dev"] }, sitemap: `${env.siteUrl}/sitemap.xml` }; }

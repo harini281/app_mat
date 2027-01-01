@@ -1,0 +1,1 @@
+export default function Loading() { return <div role="status" className="space-y-5"><span className="sr-only">Loading</span><div className="h-12 w-72 max-w-full animate-pulse rounded-xl bg-ivory-deep" /><div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{[1, 2, 3].map((i) => <div key={i} className="h-72 animate-pulse rounded-3xl bg-ivory-deep" />)}</div></div>; }

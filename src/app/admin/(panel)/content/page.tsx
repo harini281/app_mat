@@ -1,0 +1,8 @@
+import { saveContent, saveHero } from "@/actions/admin";
+import { ActionForm, Area, Input, Submit } from "@/components/form";
+import { PageHead } from "@/components/ui";
+import { CONTENT, content } from "@/lib/content";
+import { requireAdmin } from "@/lib/session";
+export default async function Page() { await requireAdmin("content.manage"); const c = await content(); return <><PageHead title="Website content" lead="Changes appear on the website straight away." />
+  <section className="panel mb-6 p-5"><h2 className="text-2xl text-burgundy">Full width couple photo</h2><p className="mb-4 mt-1 text-muted">Shown after the ring animation. Use a wide photo you have the rights to, with the couple’s permission.</p>{c.hero_image && /* eslint-disable-next-line @next/next/no-img-element */ <img src={`/api/site-image?v=${encodeURIComponent(c.hero_image)}`} alt="Current photo" className="mb-4 max-h-56 rounded-xl" />}<ActionForm action={saveHero}><label htmlFor="hero" className="label">Photo, up to 2 MB</label><input id="hero" type="file" name="photo" accept="image/jpeg,image/png,image/webp" className="field" /><div className="mt-4 flex gap-2"><Submit busy="Uploading…">Publish photo</Submit>{c.hero_image && <Submit name="remove" value="1" className="btn btn-quiet" busy="Removing…">Remove photo</Submit>}</div></ActionForm></section>
+  <ActionForm action={saveContent} className="panel space-y-5 p-5">{(Object.keys(CONTENT) as (keyof typeof CONTENT)[]).map((k) => /_text$|address/.test(k) ? <Area key={k} name={k} label={CONTENT[k].label} defaultValue={c[k]} rows={2} maxLength={600} /> : <Input key={k} name={k} label={CONTENT[k].label} defaultValue={c[k]} />)}<Submit busy="Saving…">Save content</Submit></ActionForm></>; }

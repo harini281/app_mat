@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createHash } from "node:crypto";
+import { readAttribution, parseAttribution } from "../../src/lib/attribution";
+import { ageFrom, normalisePhone, safeNext } from "../../src/lib/format";
+import { score, type Prefs, type Side } from "../../src/lib/match";
+import { checkoutHash, notifySignature, validNotification } from "../../src/lib/payhere";
+import { can } from "../../src/lib/permissions";
+import { parseSection } from "../../src/lib/sections";
+import { hashPassword, verifyPassword } from "../../src/lib/security";
+
+const side: Side = { age: 30, height_cm: 170, country: "Sri Lanka", city: "Kandy", qualification: "Bachelor's degree", occupation: "Law", religion: "Hindu", marital_status: "Never married", food: "Vegetarian", smoking: null, drinking: null, outlook: ["Modern"] };
+const blank: Prefs = { age_min: null, age_max: null, height_min: null, height_max: null, countries: [], cities: [], education: [], occupations: [], religions: [], marital_statuses: [], outlook: [] };
+const w = ["age", "location", "religion", "occupation", "lifestyle"].map((criterion) => ({ criterion, label: criterion, weight: 10 }));
+test("no preferences gives no percentage", () => assert.equal(score({ ...side, food: null }, side, blank, w).percent, null));
+test("meeting every preference is 100, and unset ones are ignored", () => assert.equal(score({ ...side, food: null }, side, { ...blank, age_min: 28, age_max: 32, religions: ["Hindu"] }, w).percent, 100));
+test("one of two equal preferences is 50 and is listed as a difference", () => { const m = score({ ...side, food: null }, side, { ...blank, religions: ["Hindu"], occupations: ["Healthcare"] }, w); assert.equal(m.percent, 50); assert.equal(m.differences[0].criterion, "occupation"); });
+test("age just outside the range scores partly", () => { const m = score({ ...side, food: null }, side, { ...blank, age_min: 20, age_max: 27 }, w); assert.equal(m.percent, 50); });
+test("missing answers are reported, not punished", () => { const m = score({ ...side, food: null }, { ...side, religion: null }, { ...blank, religions: ["Hindu"], age_min: 20, age_max: 40 }, w); assert.equal(m.percent, 100); assert.deepEqual(m.unknown, ["religion"]); });
+test("weights change the result", () => { const p = { ...blank, religions: ["Hindu"], occupations: ["Healthcare"] }; assert.equal(score({ ...side, food: null }, side, p, [{ criterion: "religion", label: "r", weight: 30 }, { criterion: "occupation", label: "o", weight: 10 }]).percent, 75); });
+
+const c = { id: "121XXXX", secret: "MjQ1" }, md5 = (s: string) => createHash("md5").update(s).digest("hex").toUpperCase();
+test("PayHere hash follows the published formula", () => assert.equal(checkoutHash("O1", 1000, "LKR", c), md5("121XXXX" + "O1" + "1000.00" + "LKR" + md5("MjQ1"))));
+test("a PayHere notice is refused if anything is altered", () => { const n = { merchant_id: c.id, order_id: "O1", payhere_amount: "1000.00", payhere_currency: "LKR", status_code: "0" }, md5sig = notifySignature(n, c); assert.ok(validNotification({ ...n, md5sig }, c)); assert.ok(!validNotification({ ...n, status_code: "2", md5sig }, c)); assert.ok(!validNotification({ ...n, payhere_amount: "1.00", md5sig }, c)); assert.ok(!validNotification({ ...n }, c)); });
+test("phone numbers", () => { assert.equal(normalisePhone("077 123 4567"), "+94771234567"); assert.equal(normalisePhone("0044 7700 900123"), "+447700900123"); assert.equal(normalisePhone("12"), null); });
+test("redirects stay on this site", () => { assert.equal(safeNext("//evil.com"), "/dashboard"); assert.equal(safeNext("https://evil.com"), "/dashboard"); assert.equal(safeNext("/\\evil.com"), "/dashboard"); assert.equal(safeNext("/dashboard/matches?q=a"), "/dashboard/matches?q=a"); });
+test("age counts birthdays properly", () => { assert.equal(ageFrom("2004-12-28", new Date("2027-01-01")), 22); assert.equal(ageFrom("2004-01-02", new Date("2027-01-01")), 22); });
+test("campaign links", () => { assert.deepEqual(readAttribution(new URL("https://x.lk/join/facebook?c=avurudu&ref=A1"))?.campaign, "avurudu"); assert.equal(readAttribution(new URL("https://x.lk/?fbclid=1"))?.source, "facebook"); assert.equal(readAttribution(new URL("https://x.lk/")), null); assert.equal(parseAttribution('{"source":"admin"}').source, "direct"); });
+test("profile text refuses contact details and under-18s", () => { const f = new FormData(); f.set("about", "call me 077 123 4567"); f.set("date_of_birth", "2015-01-01"); const r = parseSection("personal", f, false); assert.ok(r.errors.about); assert.match(r.errors.date_of_birth, /18/); });
+test("roles", () => { assert.ok(can("super_admin", "admins.manage")); assert.ok(!can("moderator", "payments.view")); assert.ok(!can("finance", "users.view")); assert.ok(!can("content", "analytics.view")); });
+test("passwords", async () => { const h = await hashPassword("correct horse"); assert.ok(await verifyPassword("correct horse", h)); assert.ok(!(await verifyPassword("wrong", h))); assert.ok(!(await verifyPassword("x", null))); });
+test("Supabase keys use the right headers", async () => { const { storageHeaders } = await import("../../src/lib/supabase-key"), { isSupabase } = await import("../../src/lib/db-url"); assert.deepEqual(storageHeaders("sb_secret_x"), { apikey: "sb_secret_x" }); assert.equal(storageHeaders("eyJx").authorization, "Bearer eyJx"); assert.ok(isSupabase("postgres://a:b@aws-1-ap-south-1.pooler.supabase.com:6543/postgres")); assert.ok(!isSupabase("postgres://rs:rs@localhost:5432/rs")); });
+test("env file edits keep other lines and quote awkward values", async () => { const { setEnv, getEnv } = await import("../../src/lib/env-file"); const t = setEnv("A=1\n# note\nB=2\n", { B: "3", C: "RS <hi@x.lk>" }); assert.equal(t, 'A=1\n# note\nB=3\nC="RS <hi@x.lk>"\n'); assert.equal(getEnv(t, "C"), "RS <hi@x.lk>"); });
